@@ -3,7 +3,7 @@ import {authService} from '@/services/authService'
 import {useToast} from '@/hooks/useToast'
 import {useFormatDate} from '@/hooks/useTranslation'
 import {Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input} from '@/components/ui'
-import {Copy, KeyRound, Pencil, Trash2, User} from 'lucide-react'
+import {Copy, Eye, EyeOff, KeyRound, Pencil, Trash2, User} from 'lucide-react'
 import {useAuthStore} from '@/stores/authStore'
 import {useSystemStore} from '@/stores/systemStore'
 
@@ -38,6 +38,7 @@ export function UserManagementTabs() {
   const [loading, setLoading] = useState(true)
   const [selectedLocalUser, setSelectedLocalUser] = useState<LocalUser | null>(null)
   const [editingNickname, setEditingNickname] = useState('')
+  const [selectedUserForPassword, setSelectedUserForPassword] = useState<AppUser | null>(null)
   const { success, error: showError } = useToast()
   const { formatDate } = useFormatDate()
   const currentUser = useAuthStore((state) => state.user)
@@ -95,6 +96,16 @@ export function UserManagementTabs() {
       success(i18nTexts.adminRoleUpdateSuccess[language])
     } catch (_err) {
       showError(i18nTexts.adminRoleUpdateFailed[language])
+    }
+  }
+
+  const handlePasswordReset = async (userId: string, password: string) => {
+    try {
+      await authService.adminResetUserPassword(userId, password)
+      success(i18nTexts.adminResetPassword[language])
+      setSelectedUserForPassword(null)
+    } catch (_err) {
+      showError(i18nTexts.adminDeleteUserFailed[language])
     }
   }
 
@@ -202,6 +213,7 @@ export function UserManagementTabs() {
                         size="icon"
                         className="h-7 w-7"
                         title={i18nTexts.adminResetPassword[language]}
+                        onClick={() => setSelectedUserForPassword(user)}
                       >
                         <KeyRound className="h-3.5 w-3.5" />
                       </Button>
@@ -276,6 +288,15 @@ export function UserManagementTabs() {
         </div>
       )}
 
+      {selectedUserForPassword && (
+        <AdminResetPasswordDialog
+          open={!!selectedUserForPassword}
+          onOpenChange={(open) => !open && setSelectedUserForPassword(null)}
+          user={selectedUserForPassword}
+          onSave={handlePasswordReset}
+        />
+      )}
+
       {/* Edit Local User Nickname Dialog */}
       <Dialog open={!!selectedLocalUser} onOpenChange={(open) => !open && setSelectedLocalUser(null)}>
         <DialogContent className="rounded-2xl sm:max-w-[400px]">
@@ -306,3 +327,71 @@ export function UserManagementTabs() {
   )
 }
 
+function AdminResetPasswordDialog({ open, onOpenChange, user, onSave }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  user: AppUser
+  onSave: (userId: string, password: string) => Promise<void>
+}) {
+  const [password, setPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const { error: showError } = useToast()
+
+  useEffect(() => {
+    if (!open) setPassword('')
+  }, [open])
+
+  const handleSave = async () => {
+    if (password.length < 6) {
+      showError('密码长度不能少于6位')
+      return
+    }
+    setLoading(true)
+    try {
+      await onSave(user.id, password)
+      onOpenChange(false)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="rounded-2xl sm:max-w-[400px]">
+        <DialogHeader>
+          <DialogTitle>重置密码 - {user.username}</DialogTitle>
+        </DialogHeader>
+        <div className="py-4">
+          <div className="relative">
+            <Input
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="输入新密码"
+              className="pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-primary"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-muted">
+            重置后，用户需要使用新密码登录。
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} className="rounded-full">
+            取消
+          </Button>
+          <Button onClick={handleSave} disabled={loading} className="rounded-full">
+            {loading ? '重置中...' : '确认重置'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
